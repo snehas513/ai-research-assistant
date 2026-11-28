@@ -15,6 +15,7 @@ venv/
 
 # Uploaded documents
 storage/documents/
+backend/storage/documents/
 
 # OS files
 .DS_Store
