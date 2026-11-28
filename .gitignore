@@ -14,8 +14,8 @@ venv/
 .vscode/
 
 # Uploaded documents
-storage/documents/
-backend/storage/documents/
+# storage/documents/
+# backend/storage/documents/
 
 # OS files
 .DS_Store
