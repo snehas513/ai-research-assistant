@@ -1,0 +1,9 @@
+fastapi
+uvicorn[standard]
+PyMuPDF
+python-multipart
+SQLAlchemy
+alembic
+psycopg[binary]
+sentence-transformers
+pgvector
