@@ -11,21 +11,21 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgresql+psycopg://app_user:V3nu$1234@postgres:5432/ai_research
+      DATABASE_URL: ${DATABASE_URL}
 
   postgres:
     image: pgvector/pgvector:pg16
     container_name: ai_research_postgres
     environment:
-      POSTGRES_DB: ai_research
-      POSTGRES_USER: app_user
-      POSTGRES_PASSWORD: V3nu$1234
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U app_user -d ai_research"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
       retries: 5
