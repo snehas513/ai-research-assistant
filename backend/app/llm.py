@@ -32,3 +32,51 @@ def generate_answer(prompt: str) -> str:
         raise LLMUnavailableError(
             "The AI service is currently unavailable or returned an invalid response."
         ) from error
+
+def generate_document_summary(document_text: str) -> str:
+    prompt = f"""
+    You are a document summarization assistant.
+
+    Read the following document content and create a concise summary.
+
+    Include:
+    1. What the document is about.
+    2. Its main topics.
+    3. Its overall purpose.
+
+    Rules:
+    - Use only information present in the document.
+    - Do not invent information.
+    - Keep the summary concise and informative.
+
+    Document content:
+    {document_text}
+
+    Summary:
+    """
+
+    return generate_answer(prompt)
+
+def classify_query_intent(query: str) -> str:
+    prompt = f"""
+    Classify the user's question into one of two categories.
+
+    OVERVIEW:
+    The user wants to understand the document as a whole,
+    its purpose, summary, or main topics.
+
+    SPECIFIC:
+    The user asks about a particular concept, detail,
+    fact, section, or topic.
+
+    Return exactly one word: OVERVIEW or SPECIFIC.
+
+    Question: {query}
+    """
+
+    result = generate_answer(prompt).strip().upper()
+
+    if result == "OVERVIEW":
+        return "overview"
+
+    return "specific"

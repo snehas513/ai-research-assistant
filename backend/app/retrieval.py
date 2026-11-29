@@ -17,6 +17,7 @@ def retrieve_chunks(
         )
         .join(Document)
         .filter(Document.status == "processed")
+        .filter(DocumentChunk.chunk_type == "content")
         .filter(distance < threshold)
     )
 

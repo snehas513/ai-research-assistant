@@ -8,9 +8,11 @@ from fastapi import APIRouter, UploadFile, File, HTTPException
 from fastapi import Depends
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import OperationalError
+from sqlalchemy import desc
 
 from app.database import get_db
 from app.models import Document, DocumentChunk
+from uuid import uuid4, UUID
 
 
 MAX_FILE_SIZE = 10 * 1024 * 1024  # 10 MB
@@ -141,4 +143,81 @@ async def upload_document(file: UploadFile = File(...), db: Session = Depends(ge
         "storage_path": str(file_path),
         # "extracted_text": extracted_text,
         "total_chunks": len(all_chunks)
+    }
+
+@router.get("/")
+def get_documents(db: Session = Depends(get_db)):
+    try:
+        documents = (
+            db.query(Document)
+            .order_by(desc(Document.created_at))
+            .all()
+        )
+
+        return [
+            {
+                "document_id": str(document.id),
+                "filename": document.filename,
+                "size": document.file_size_bytes,
+                "status": document.status
+            }
+            for document in documents
+        ]
+
+    except OperationalError:
+        db.rollback()
+        raise HTTPException(
+            status_code=503,
+            detail="Database service is unavailable. Please try again later."
+        )
+
+@router.delete("/{document_id}")
+def delete_document(
+    document_id: UUID,
+    db: Session = Depends(get_db)
+):
+    document = (
+        db.query(Document)
+        .filter(Document.id == document_id)
+        .first()
+    )
+
+    if not document:
+        raise HTTPException(
+            status_code=404,
+            detail="Document not found"
+        )
+
+    file_path = STORAGE_DIR / f"{document.id}.pdf"
+
+    try:
+        db.delete(document)
+        db.commit()
+
+    except OperationalError:
+        db.rollback()
+        raise HTTPException(
+            status_code=503,
+            detail="Database service is unavailable. Please try again later."
+        )
+
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to delete document"
+        )
+
+    # Delete the physical PDF after the database transaction succeeds.
+    storage_file_deleted = True
+
+    try:
+        file_path.unlink(missing_ok=True)
+    except OSError:
+        storage_file_deleted = False
+
+    return {
+        "message": "Document deleted successfully",
+        "document_id": str(document_id),
+        "storage_file_deleted": storage_file_deleted
     }
