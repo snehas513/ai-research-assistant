@@ -1,3 +1,4 @@
+
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
@@ -800,6 +801,12 @@ class _HomePageState extends State<HomePage> {
               )
             else
               ...citations.map((citation) {
+                final isSummary = citation['chunk_type'] == 'summary';
+
+                final sourceLabel = isSummary
+                    ? 'Document summary · AI-generated'
+                    : 'Page ${citation['page_number'] ?? 'N/A'}';
+
                 return Card(
                   color: Colors.white,
                   child: Padding(
@@ -813,8 +820,7 @@ class _HomePageState extends State<HomePage> {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          'Page ${citation['page_number'] ?? 'N/A'}'
-                          ' • Chunk ${citation['chunk_index'] ?? 'N/A'}',
+                          sourceLabel,
                           style: const TextStyle(
                             color: Colors.grey,
                             fontSize: 12,
