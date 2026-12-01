@@ -2,7 +2,8 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import OperationalError, SQLAlchemyError
+from sqlalchemy import case
 
 from app.database import get_db
 from app.models import Conversation, Document, DocumentChunk, ChatMessage
@@ -169,7 +170,13 @@ def send_message(
         history = (
             db.query(ChatMessage)
             .filter(ChatMessage.conversation_id == conversation.id)
-            .order_by(ChatMessage.created_at.desc())
+            .order_by(
+                ChatMessage.created_at.desc(),
+                case(
+                    (ChatMessage.role == "assistant", 0),
+                    else_=1,
+                ),
+            )
             .limit(6)
             .all()
         )
@@ -194,6 +201,12 @@ def send_message(
         raise HTTPException(
             status_code=503,
             detail="The AI service is temporarily unavailable.",
+        )
+
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Unable to classify the query.",
         )
 
     if query_intent == "overview":
@@ -234,6 +247,13 @@ def send_message(
                 detail="Database service is unavailable.",
             )
 
+        except SQLAlchemyError:
+            db.rollback()
+            raise HTTPException(
+                status_code=503,
+                detail="Database service is temporarily unavailable.",
+            )
+
         except Exception:
             db.rollback()
             raise HTTPException(
@@ -245,6 +265,13 @@ def send_message(
         try:
             query_embedding = generate_embedding(request.query)
 
+        except Exception:
+            raise HTTPException(
+                status_code=503,
+                detail="Embedding service is temporarily unavailable.",
+            )
+
+        try:
             results = retrieve_chunks(
                 db=db,
                 query_embedding=query_embedding,
@@ -258,6 +285,13 @@ def send_message(
             raise HTTPException(
                 status_code=503,
                 detail="Database service is unavailable.",
+            )
+
+        except SQLAlchemyError:
+            db.rollback()
+            raise HTTPException(
+                status_code=503,
+                detail="Database service is temporarily unavailable.",
             )
 
         except Exception:
@@ -450,25 +484,6 @@ def send_message(
         "citations": citations,
         "total_results": len(results),
     }
-
-def is_overview_query(query: str) -> bool:
-    query = query.lower().strip()
-
-    overview_phrases = [
-        "what is this document about",
-        "what is the document about",
-        "summarize this document",
-        "summarise this document",
-        "give me an overview",
-        "provide an overview",
-        "main topics in this document",
-        "key topics in this document",
-    ]
-
-    return any(
-        phrase in query
-        for phrase in overview_phrases
-    )
 
 def get_document_summary(db, document_id):
     return (

@@ -1,18 +1,18 @@
-from pathlib import Path
-from uuid import uuid4
-from app.chunking import chunk_text
-from app.embedding import generate_embedding
-import fitz
-from fastapi import APIRouter, UploadFile, File, HTTPException
 
-from fastapi import Depends
+from pathlib import Path
+from uuid import uuid4, UUID
+
+import fitz
+
+from fastapi import APIRouter, UploadFile, File, HTTPException, Depends
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import OperationalError
 from sqlalchemy import desc
 
+from app.chunking import chunk_text
+from app.embedding import generate_embedding
 from app.database import get_db
 from app.models import Document, DocumentChunk
-from uuid import uuid4, UUID
 
 
 MAX_FILE_SIZE = 10 * 1024 * 1024  # 10 MB
@@ -24,7 +24,10 @@ STORAGE_DIR.mkdir(parents=True, exist_ok=True)
 
 
 @router.post("/upload")
-async def upload_document(file: UploadFile = File(...), db: Session = Depends(get_db)):
+async def upload_document(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db)
+):
     if not file.filename or not file.filename.lower().endswith(".pdf"):
         raise HTTPException(
             status_code=400,
@@ -44,7 +47,6 @@ async def upload_document(file: UploadFile = File(...), db: Session = Depends(ge
 
     try:
         with fitz.open(stream=content, filetype="pdf") as pdf:
-
             all_chunks = []
             extracted_pages = []
 
@@ -60,7 +62,18 @@ async def upload_document(file: UploadFile = File(...), db: Session = Depends(ge
                 for chunk in page_chunks:
                     chunk["chunk_index"] = len(all_chunks)
                     all_chunks.append(chunk)
-    
+
+        extracted_text = "\n".join(extracted_pages)
+
+        if not extracted_text.strip():
+            raise HTTPException(
+                status_code=400,
+                detail="No extractable text found in PDF"
+            )
+
+    except HTTPException:
+        raise
+
     except Exception:
         raise HTTPException(
             status_code=400,
@@ -76,16 +89,6 @@ async def upload_document(file: UploadFile = File(...), db: Session = Depends(ge
             status_code=503,
             detail="Embedding service is unavailable. Please try again later."
         )
-
-    extracted_text = "\n".join(extracted_pages)
-
-    if not extracted_text.strip():
-        raise HTTPException(
-            status_code=400,
-            detail="No extractable text found in PDF"
-        )
-
-    file_path.write_bytes(content)
 
     document = Document(
         id=document_id,
@@ -109,6 +112,8 @@ async def upload_document(file: UploadFile = File(...), db: Session = Depends(ge
         chunk_records.append(chunk_record)
 
     try:
+        file_path.write_bytes(content)
+
         db.add(document)
         db.add_all(chunk_records)
         db.commit()
@@ -141,9 +146,9 @@ async def upload_document(file: UploadFile = File(...), db: Session = Depends(ge
         "filename": file.filename,
         "size": len(content),
         "storage_path": str(file_path),
-        # "extracted_text": extracted_text,
         "total_chunks": len(all_chunks)
     }
+
 
 @router.get("/")
 def get_documents(db: Session = Depends(get_db)):
@@ -171,6 +176,7 @@ def get_documents(db: Session = Depends(get_db)):
             detail="Database service is unavailable. Please try again later."
         )
 
+
 @router.delete("/{document_id}")
 def delete_document(
     document_id: UUID,
@@ -188,7 +194,7 @@ def delete_document(
             detail="Document not found"
         )
 
-    file_path = STORAGE_DIR / f"{document.id}.pdf"
+    file_path = Path(document.storage_path)
 
     try:
         db.delete(document)

@@ -22,9 +22,9 @@ def retrieve_chunks(
     )
 
     if document_id:
-      query = query.filter(
-          DocumentChunk.document_id == document_id
-      )
+        query = query.filter(
+            DocumentChunk.document_id == document_id
+        )
       
     results = (
         query

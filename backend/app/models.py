@@ -65,6 +65,7 @@ class Document(Base):
       "DocumentChunk",
       back_populates="document",
       cascade="all, delete-orphan",
+      passive_deletes=True,
   )
 
 

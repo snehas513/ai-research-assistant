@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import OperationalError, SQLAlchemyError
 from app.database import get_db
 from app.schemas import SearchRequest
 from app.embedding import generate_embedding
@@ -18,6 +18,13 @@ def search_documents(
     try:
         query_embedding = generate_embedding(request.query)
 
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Embedding service is temporarily unavailable. Please try again later."
+        )
+
+    try:
         results = retrieve_chunks(
             db=db,
             query_embedding=query_embedding,
@@ -31,6 +38,13 @@ def search_documents(
         raise HTTPException(
             status_code=503,
             detail="Database service is unavailable. Please try again later."
+        )
+
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(
+            status_code=503,
+            detail="Database service is temporarily unavailable."
         )
 
     except Exception:
@@ -57,6 +71,8 @@ def search_documents(
     if not results:
         return {
             "query": request.query,
+            "limit": request.limit,
+            "top_k": request.top_k,
             "answer": "I couldn't find relevant information in the uploaded documents.",
             "citations": [],
             "total_results": 0
@@ -95,9 +111,15 @@ def search_documents(
         answer = generate_answer(prompt)
     except LLMUnavailableError:
         raise HTTPException(
-        status_code=503,
-        detail="The AI service is temporarily unavailable. Please try again later."
-    )
+            status_code=503,
+            detail="The AI service is temporarily unavailable. Please try again later."
+        )
+
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to generate an answer."
+        )
 
     return {
         "query": request.query,
