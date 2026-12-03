@@ -165,6 +165,13 @@ def send_message(
             detail="Database service is unavailable.",
         )
 
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(
+            status_code=503,
+            detail="Database service is temporarily unavailable.",
+        )
+
     # 2. Load previous conversation history
     try:
         history = (
@@ -188,6 +195,13 @@ def send_message(
         raise HTTPException(
             status_code=503,
             detail="Database service is unavailable.",
+        )
+
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(
+            status_code=503,
+            detail="Database service is temporarily unavailable.",
         )
 
     is_first_message = not any(
@@ -264,7 +278,7 @@ def send_message(
     else:
         try:
             query_embedding = generate_embedding(request.query)
-
+            
         except Exception:
             raise HTTPException(
                 status_code=503,
